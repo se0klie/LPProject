@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analizador Crystal — Léxico · Sintáctico · Semántico</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0b0d10;
+    --surface: #14171c;
+    --surface-2: #191d23;
+    --border: #262b33;
+    --text: #e7e9ec;
+    --text-dim: #8992a1;
+    --accent: #6ee7d4;
+    --accent-dim: #3a7a70;
+    --violet: #a996f8;
+    --error: #f47174;
+    --error-bg: rgba(244, 113, 116, 0.08);
+    --warn: #f5b76b;
+    --ok: #6ee7ac;
+  }
+
+  *{ box-sizing: border-box; }
+
+  body{
+    margin:0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+  }
+
+  .shell{
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 40px 24px 80px;
+  }
+
+  header.top{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom: 36px;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .brand{
+    display:flex;
+    align-items:center;
+    gap: 14px;
+  }
+
+  .brand-mark{
+    width: 38px; height: 38px;
+    position: relative;
+    flex-shrink:0;
+  }
+  .brand-mark svg{ width:100%; height:100%; display:block; }
+
+  .brand-text h1{
+    font-family:'Space Grotesk', sans-serif;
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin:0;
+    letter-spacing: -0.01em;
+  }
+  .brand-text p{
+    margin:2px 0 0;
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .author-tag{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 100px;
+    background: var(--surface);
+  }
+  .author-tag b{ color: var(--accent); font-weight: 600; }
+
+  /* ---------- pipeline signature ---------- */
+  .pipeline{
+    display:flex;
+    align-items:center;
+    gap: 0;
+    margin-bottom: 32px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 22px;
+    overflow-x: auto;
+  }
+  .stage{
+    display:flex;
+    align-items:center;
+    gap: 10px;
+    padding: 8px 16px;
+    border-radius: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.82rem;
+    color: var(--text-dim);
+    white-space: nowrap;
+    transition: color .3s ease, background .3s ease;
+  }
+  .stage .dot{
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--border);
+    transition: all .3s ease;
+    flex-shrink:0;
+  }
+  .stage.active{ color: var(--text); background: var(--surface-2); }
+  .stage.active .dot{ background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .stage.err .dot{ background: var(--error); box-shadow: 0 0 8px var(--error); }
+  .stage.err{ color: var(--error); }
+
+  .pipe-line{
+    flex: 1 0 24px;
+    min-width: 24px;
+    height: 1px;
+    background: var(--border);
+    position: relative;
+  }
+  .pipe-line.active{ background: var(--accent); }
+
+  /* ---------- layout ---------- */
+  .grid{
+    display:grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  @media (max-width: 880px){
+    .grid{ grid-template-columns: 1fr; }
+  }
+
+  .panel{
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow:hidden;
+  }
+
+  .panel-head{
+    display:flex;
+    align-items:center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .panel-head h2{
+    font-family:'Space Grotesk', sans-serif;
+    font-size: 0.92rem;
+    margin:0;
+    font-weight: 600;
+  }
+  .panel-head .eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  textarea#code-input{
+    width:100%;
+    height: 380px;
+    background: var(--bg);
+    color: var(--text);
+    border: none;
+    resize: vertical;
+    padding: 18px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.86rem;
+    line-height: 1.6;
+    outline: none;
+    tab-size: 2;
+  }
+  textarea#code-input::placeholder{ color: #4a505c; }
+
+  .panel-foot{
+    display:flex;
+    align-items:center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-top: 1px solid var(--border);
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .sample-row{ display:flex; gap:8px; flex-wrap:wrap; }
+  .chip{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 6px 11px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all .15s ease;
+  }
+  .chip:hover{ color: var(--text); border-color: var(--accent-dim); }
+
+  button#run-btn{
+    background: var(--accent);
+    color: #08211d;
+    border: none;
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 600;
+    font-size: 0.86rem;
+    padding: 11px 22px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: transform .12s ease, box-shadow .12s ease;
+    white-space: nowrap;
+  }
+  button#run-btn:hover{ box-shadow: 0 0 0 4px rgba(110,231,212,0.15); }
+  button#run-btn:active{ transform: scale(0.97); }
+  button#run-btn:disabled{ opacity: 0.5; cursor: default; }
+
+  /* ---------- results ---------- */
+  .tabs{
+    display:flex;
+    gap: 4px;
+    padding: 10px 10px 0;
+  }
+  .tab-btn{
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.76rem;
+    padding: 9px 14px;
+    border-radius: 8px 8px 0 0;
+    cursor: pointer;
+    display:flex;
+    align-items:center;
+    gap: 7px;
+  }
+  .tab-btn .count{
+    background: var(--surface-2);
+    color: var(--text-dim);
+    font-size: 0.68rem;
+    padding: 1px 7px;
+    border-radius: 100px;
+  }
+  .tab-btn.active{ color: var(--text); background: var(--surface-2); }
+  .tab-btn.has-error .count{ background: rgba(244,113,116,0.18); color: var(--error); }
+
+  .tab-body{
+    padding: 16px 18px 20px;
+    min-height: 320px;
+    max-height: 460px;
+    overflow-y: auto;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 0.82rem;
+  }
+
+  .empty-state{
+    color: var(--text-dim);
+    display:flex;
+    flex-direction: column;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    height: 280px;
+    gap: 10px;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.86rem;
+    padding: 0 30px;
+  }
+  .empty-state span.big{ font-size: 1.8rem; }
+
+  table.tok-table{ width:100%; border-collapse: collapse; }
+  table.tok-table th{
+    text-align:left;
+    color: var(--text-dim);
+    font-weight: 500;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    position: sticky; top:0; background: var(--surface);
+  }
+  table.tok-table td{
+    padding: 6px 8px;
+    border-bottom: 1px solid rgba(38,43,51,0.6);
+  }
+  .tok-type{
+    color: var(--violet);
+    font-weight: 600;
+  }
+  .tok-line{ color: var(--text-dim); }
+  .tok-val{ color: var(--accent); }
+
+  .diag-line{
+    border-left: 3px solid var(--error);
+    background: var(--error-bg);
+    padding: 9px 12px;
+    border-radius: 0 6px 6px 0;
+    margin-bottom: 8px;
+    line-height: 1.5;
+    color: #f3d3d4;
+  }
+  .diag-line.ok{
+    border-left-color: var(--ok);
+    background: rgba(110,231,172,0.07);
+    color: #cdeedd;
+  }
+
+  .sym-row{
+    display:flex;
+    justify-content: space-between;
+    padding: 8px 4px;
+    border-bottom: 1px solid rgba(38,43,51,0.6);
+  }
+  .sym-row .name{ color: var(--text); }
+  .sym-row .type{ color: var(--accent); }
+
+  footer.hint{
+    margin-top: 28px;
+    text-align:center;
+    color: var(--text-dim);
+    font-size: 0.76rem;
+    font-family: 'JetBrains Mono', monospace;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <header class="top">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="20,2 34,14 28,38 12,38 6,14" stroke="#6ee7d4" stroke-width="1.6" fill="rgba(110,231,212,0.06)"/>
+          <polygon points="20,2 34,14 20,20" fill="rgba(110,231,212,0.18)"/>
+          <line x1="20" y1="2" x2="20" y2="38" stroke="#6ee7d4" stroke-width="1" opacity="0.5"/>
+          <line x1="6" y1="14" x2="34" y2="14" stroke="#6ee7d4" stroke-width="1" opacity="0.5"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>Analizador Crystal</h1>
+        <p>lex · yacc &nbsp;/&nbsp; PLY</p>
+      </div>
+    </div>
+    <div class="author-tag">aporte <b>hailie jimenez</b> · macias · tapia</div>
+  </header>
+
+  <div class="pipeline" id="pipeline">
+    <div class="stage" data-stage="input"><span class="dot"></span>código fuente</div>
+    <div class="pipe-line" data-line="1"></div>
+    <div class="stage" data-stage="lex"><span class="dot"></span>léxico</div>
+    <div class="pipe-line" data-line="2"></div>
+    <div class="stage" data-stage="syn"><span class="dot"></span>sintáctico</div>
+    <div class="pipe-line" data-line="3"></div>
+    <div class="stage" data-stage="sem"><span class="dot"></span>semántico</div>
+  </div>
+
+  <div class="grid">
+    <!-- INPUT PANEL -->
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Código Crystal</h2>
+        <span class="eyebrow">entrada</span>
+      </div>
+      <textarea id="code-input" spellcheck="false" placeholder="def suma(a, b)
+  a + b
+end
+
+x: Int32 = 5
+y: Float64 = 2.5
+z = x + y"></textarea>
+      <div class="panel-foot">
+        <div class="sample-row">
+          <span class="chip" data-sample="typed">tipos</span>
+          <span class="chip" data-sample="error">con error</span>
+          <span class="chip" data-sample="control">control</span>
+          <span class="chip" data-sample="clear">limpiar</span>
+        </div>
+        <button id="run-btn">Analizar código →</button>
+      </div>
+    </div>
+
+    <!-- RESULTS PANEL -->
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Resultados</h2>
+        <span class="eyebrow" id="status-label">en espera</span>
+      </div>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="tokens">tokens <span class="count" id="count-tokens">0</span></button>
+        <button class="tab-btn" data-tab="syntax">sintaxis <span class="count" id="count-syntax">0</span></button>
+        <button class="tab-btn" data-tab="semantic">semántico <span class="count" id="count-semantic">0</span></button>
+        <button class="tab-btn" data-tab="symbols">tabla símbolos <span class="count" id="count-symbols">0</span></button>
+      </div>
+      <div class="tab-body" id="tab-body">
+        <div class="empty-state">
+          <span class="big">◇</span>
+          <span>Escribí o pegá código Crystal a la izquierda y presioná<br>"Analizar código" para ver tokens, errores de sintaxis,<br>errores semánticos y la tabla de símbolos.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="hint">POST /analyze · lexer.py + syntax.py (PLY / YACC)</footer>
+</div>
+
+<script>
+const codeInput = document.getElementById('code-input');
+const runBtn = document.getElementById('run-btn');
+const tabBody = document.getElementById('tab-body');
+const statusLabel = document.getElementById('status-label');
+const pipeline = document.getElementById('pipeline');
+
+let lastResult = null;
+let activeTab = 'tokens';
+
+const samples = {
+  typed: `x: Int32 = 5
+y: Float64 = 2.5
+z = x + y
+
+def area(base, altura)
+  base * altura
+end`,
+  error: `x: Int32 = "hola"
+w = x + 1
+`,
+  control: `contador = 0
+while contador < 5 do
+  contador = contador + 1
+end
+
+if contador > 3
+  resultado = true
+else
+  resultado = false
+end`,
+};
+
+document.querySelectorAll('.chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    const key = chip.dataset.sample;
+    if (key === 'clear') {
+      codeInput.value = '';
+    } else {
+      codeInput.value = samples[key];
+    }
+    codeInput.focus();
+  });
+});
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeTab = btn.dataset.tab;
+    render();
+  });
+});
+
+function setStage(name, state) {
+  const el = pipeline.querySelector(`.stage[data-stage="${name}"]`);
+  el.classList.remove('active', 'err');
+  if (state) el.classList.add(state);
+}
+
+function setLine(idx, on) {
+  const el = pipeline.querySelector(`.pipe-line[data-line="${idx}"]`);
+  el.classList.toggle('active', on);
+}
+
+function resetPipeline() {
+  ['input','lex','syn','sem'].forEach(s => setStage(s, null));
+  [1,2,3].forEach(i => setLine(i, false));
+}
+
+function escapeHtml(str) {
+  return str.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderEmpty(msg) {
+  return `<div class="empty-state"><span class="big">◇</span><span>${msg}</span></div>`;
+}
+
+function render() {
+  if (!lastResult) return;
+  const r = lastResult;
+
+  if (activeTab === 'tokens') {
+    if (!r.tokens.length) {
+      tabBody.innerHTML = renderEmpty('No se generaron tokens.');
+      return;
+    }
+    let rows = r.tokens.map(t => `
+      <tr>
+        <td class="tok-line">${t.line}</td>
+        <td class="tok-type">${escapeHtml(t.type)}</td>
+        <td class="tok-val">${escapeHtml(t.value)}</td>
+      </tr>`).join('');
+    tabBody.innerHTML = `<table class="tok-table">
+      <thead><tr><th>línea</th><th>token</th><th>valor</th></tr></thead>
+      <tbody>${rows}</tbody></table>`;
+
+  } else if (activeTab === 'syntax') {
+    const errs = r.syntax_errors.concat(r.lexical_errors || []);
+    if (!errs.length) {
+      tabBody.innerHTML = `<div class="diag-line ok">✓ No se encontraron errores de sintaxis.</div>`;
+      return;
+    }
+    tabBody.innerHTML = errs.map(e => `<div class="diag-line">${escapeHtml(e)}</div>`).join('');
+
+  } else if (activeTab === 'semantic') {
+    if (!r.semantic_errors.length) {
+      tabBody.innerHTML = `<div class="diag-line ok">✓ No se encontraron errores semánticos.</div>`;
+      return;
+    }
+    tabBody.innerHTML = r.semantic_errors.map(e => `<div class="diag-line">${escapeHtml(e)}</div>`).join('');
+
+  } else if (activeTab === 'symbols') {
+    const entries = Object.entries(r.symbol_table || {});
+    if (!entries.length) {
+      tabBody.innerHTML = renderEmpty('La tabla de símbolos está vacía.');
+      return;
+    }
+    tabBody.innerHTML = entries.map(([name, type]) => `
+      <div class="sym-row"><span class="name">${escapeHtml(name)}</span><span class="type">${escapeHtml(type)}</span></div>
+    `).join('');
+  }
+}
+
+function updateCounts(r) {
+  document.getElementById('count-tokens').textContent = r.tokens.length;
+  const synCount = r.syntax_errors.length + (r.lexical_errors || []).length;
+  document.getElementById('count-syntax').textContent = synCount;
+  document.getElementById('count-semantic').textContent = r.semantic_errors.length;
+  document.getElementById('count-symbols').textContent = Object.keys(r.symbol_table || {}).length;
+
+  document.querySelector('[data-tab="syntax"]').classList.toggle('has-error', synCount > 0);
+  document.querySelector('[data-tab="semantic"]').classList.toggle('has-error', r.semantic_errors.length > 0);
+}
+
+async function runAnalysis() {
+  const code = codeInput.value;
+  if (!code.trim()) {
+    statusLabel.textContent = 'código vacío';
+    return;
+  }
+
+  runBtn.disabled = true;
+  runBtn.textContent = 'Analizando...';
+  statusLabel.textContent = 'procesando';
+  resetPipeline();
+  setStage('input', 'active');
+
+  try {
+    const res = await fetch('/analyze', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({code})
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      statusLabel.textContent = 'error';
+      tabBody.innerHTML = `<div class="diag-line">${escapeHtml(data.error || 'Error desconocido')}</div>`;
+      return;
+    }
+
+    lastResult = data;
+
+    setLine(1, true);
+    setStage('lex', data.lexical_errors.length ? 'err' : 'active');
+
+    setLine(2, true);
+    setStage('syn', data.syntax_errors.length ? 'err' : 'active');
+
+    setLine(3, true);
+    setStage('sem', data.semantic_errors.length ? 'err' : 'active');
+
+    const totalErrors = data.syntax_errors.length + data.semantic_errors.length + data.lexical_errors.length;
+    statusLabel.textContent = totalErrors ? `${totalErrors} problema(s)` : 'análisis exitoso';
+
+    updateCounts(data);
+    render();
+
+  } catch (err) {
+    statusLabel.textContent = 'error de conexión';
+    tabBody.innerHTML = `<div class="diag-line">No se pudo conectar con el servidor: ${escapeHtml(err.message)}</div>`;
+  } finally {
+    runBtn.disabled = false;
+    runBtn.textContent = 'Analizar código →';
+  }
+}
+
+runBtn.addEventListener('click', runAnalysis);
+codeInput.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    runAnalysis();
+  }
+});
+</script>
+</body>
+</html>
