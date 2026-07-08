@@ -3,7 +3,7 @@ from lexer import lexer
 from syntax import parser, errores, semantic_errors, symbol_table
 import os
 
-nombre="hailie_jimenez"
+nombre="nombre_estudiante"
 errores=[]
 for filename in os.listdir("./algoritmos/"):
     if filename.endswith("hj.cr"):
