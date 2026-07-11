@@ -2,6 +2,9 @@
 MAX_INTENTOS = 5
 VERSION = "2.0"
 
+# Error Lexico generado de manera intencional
+p_error = 1 % 2
+
 # Regla Semantica 2: reasignacion de constante (debe generar error)
 MAX_INTENTOS = 200
 
