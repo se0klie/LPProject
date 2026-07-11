@@ -384,7 +384,8 @@ z = x + y"></textarea>
       <div class="panel-foot">
         <div class="sample-row">
           <span class="chip" data-sample="typed">tipos</span>
-          <span class="chip" data-sample="error">con error</span>
+          <span class="chip" data-sample="lexical">error léxico</span>
+          <span class="chip" data-sample="error">error semántico</span>
           <span class="chip" data-sample="control">control</span>
           <span class="chip" data-sample="clear">limpiar</span>
         </div>
@@ -400,6 +401,7 @@ z = x + y"></textarea>
       </div>
       <div class="tabs">
         <button class="tab-btn active" data-tab="tokens">tokens <span class="count" id="count-tokens">0</span></button>
+        <button class="tab-btn" data-tab="lexical">léxico <span class="count" id="count-lexical">0</span></button>
         <button class="tab-btn" data-tab="syntax">sintaxis <span class="count" id="count-syntax">0</span></button>
         <button class="tab-btn" data-tab="semantic">semántico <span class="count" id="count-semantic">0</span></button>
         <button class="tab-btn" data-tab="symbols">tabla símbolos <span class="count" id="count-symbols">0</span></button>
@@ -427,6 +429,8 @@ let lastResult = null;
 let activeTab = 'tokens';
 
 const samples = {
+  lexical: `nombre = "Hailie"
+resultado = 20 § 2`,
   typed: `x: Int32 = 5
 y: Float64 = 2.5
 z = x + y
@@ -513,13 +517,20 @@ function render() {
       <thead><tr><th>línea</th><th>token</th><th>valor</th></tr></thead>
       <tbody>${rows}</tbody></table>`;
 
-  } else if (activeTab === 'syntax') {
-    const errs = r.syntax_errors.concat(r.lexical_errors || []);
+  } else if (activeTab === 'lexical') {
+    const errs = r.lexical_errors || [];
     if (!errs.length) {
-      tabBody.innerHTML = `<div class="diag-line ok">✓ No se encontraron errores de sintaxis.</div>`;
+      tabBody.innerHTML = `<div class="diag-line ok">✓ No se encontraron errores léxicos.</div>`;
       return;
     }
     tabBody.innerHTML = errs.map(e => `<div class="diag-line">${escapeHtml(e)}</div>`).join('');
+
+  } else if (activeTab === 'syntax') {
+    if (!r.syntax_errors.length) {
+      tabBody.innerHTML = `<div class="diag-line ok">✓ No se encontraron errores de sintaxis.</div>`;
+      return;
+    }
+    tabBody.innerHTML = r.syntax_errors.map(e => `<div class="diag-line">${escapeHtml(e)}</div>`).join('');
 
   } else if (activeTab === 'semantic') {
     if (!r.semantic_errors.length) {
@@ -542,11 +553,14 @@ function render() {
 
 function updateCounts(r) {
   document.getElementById('count-tokens').textContent = r.tokens.length;
-  const synCount = r.syntax_errors.length + (r.lexical_errors || []).length;
+  const lexCount = (r.lexical_errors || []).length;
+  const synCount = r.syntax_errors.length;
+  document.getElementById('count-lexical').textContent = lexCount;
   document.getElementById('count-syntax').textContent = synCount;
   document.getElementById('count-semantic').textContent = r.semantic_errors.length;
   document.getElementById('count-symbols').textContent = Object.keys(r.symbol_table || {}).length;
 
+  document.querySelector('[data-tab="lexical"]').classList.toggle('has-error', lexCount > 0);
   document.querySelector('[data-tab="syntax"]').classList.toggle('has-error', synCount > 0);
   document.querySelector('[data-tab="semantic"]').classList.toggle('has-error', r.semantic_errors.length > 0);
 }

@@ -1,5 +1,8 @@
 import ply.lex as lex
 
+# Lista compartida con app.py para mostrar los errores léxicos en la interfaz.
+lexical_errors = []
+
 tokens = (
     'ID',
     'INT',
@@ -33,6 +36,7 @@ tokens = (
     'CASE',
     'WHEN',
     'ELSE',
+    'THEN',
     'LBRACE',
     'RBRACE',
     'STAR',
@@ -105,7 +109,7 @@ t_DIVIDE= r'\/'
 
 
 def t_FLOAT(t):
-    r'[0-9]+.[0-9]+'
+    r'\d+\.\d+'
     return t
 
 # -------------- inicio aporte Christian Macias --------------
@@ -199,7 +203,12 @@ def t_newline(t):
 t_ignore  = ' \t'
 
 def t_error(t):
-    print("Illegal character '%s'" % t.value[0])
+    character = t.value[0]
+    message = (
+        f"Error léxico [línea {t.lexer.lineno}]: "
+        f"carácter no reconocido '{character}'."
+    )
+    lexical_errors.append(message)
     t.lexer.skip(1)
 #FIN APORTE HAILIE JIMENEZ
 

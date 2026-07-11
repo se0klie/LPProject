@@ -31,6 +31,11 @@ También se puede usar:
 python -m pip install ply
 ```
 
+Finalmente, instale las librerias necesarias:
+```bash
+pip install flask
+python app.py
+```
 ## Archivos principales
 
 ### lexer.py

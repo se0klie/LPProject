@@ -1,26 +1,15 @@
-"""
-UI web para el analizador léxico, sintáctico y semántico de Crystal.
-
-Requiere: flask, ply
-    pip install flask ply
-
-Ejecutar:
-    python app.py
-
-Luego abrir http://localhost:5000 en el navegador.
-"""
-
 from flask import Flask, request, jsonify, render_template
 
-from lexer import lexer
+from lexer import lexer, lexical_errors
 import syntax
 from syntax import parser
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder="./templates/")
 
 
 def reset_analyzer_state():
     lexer.lineno = 1
+    lexical_errors.clear()
     syntax.errores.clear()
     syntax.semantic_errors.clear()
     syntax.symbol_table.clear()
@@ -47,8 +36,7 @@ def tokenize(code):
 
 @app.route("/")
 def index():
-    return render_template("./index.html")
-
+    return render_template("index.html")
 
 @app.route("/analyze", methods=["POST"])
 def analyze():
@@ -60,16 +48,18 @@ def analyze():
 
     reset_analyzer_state()
 
-    lex_error_messages = []
     try:
         tokens_found = tokenize(code)
-    except Exception as exc: 
+    except Exception as exc:
         tokens_found = []
-        lex_error_messages.append(str(exc))
+        lexical_errors.append(f"Excepción durante el análisis léxico: {exc}")
+
+    lex_error_messages = list(lexical_errors)
 
     reset_analyzer_state()
     parse_exception = None
     try:
+        lexer.lineno = 1
         parser.parse(code, lexer=lexer)
     except Exception as exc:
         parse_exception = str(exc)
