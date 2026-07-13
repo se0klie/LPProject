@@ -350,7 +350,7 @@ def p_until_loop(p):
 
 def p_loop_body(p):
     '''
-    loop_body : statement 
+    loop_body : statement_list 
     '''
 
 def p_error(p):
